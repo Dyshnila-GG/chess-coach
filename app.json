@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Гамбит",
+    "slug": "chess-coach",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#302E2B",
+    "scheme": "chesscoach",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.dyshnila.chesscoach",
+      "adaptiveIcon": {
+        "backgroundColor": "#81B64C",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-asset",
+      "./plugins/withEngineAssets.js",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#302E2B"
+        }
+      ]
+    ]
+  }
+}

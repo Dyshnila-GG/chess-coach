@@ -1,0 +1,87 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { GameAnalysis } from '../logic/analysis';
+
+export type GameRecord = {
+  id: string;
+  date: number;
+  botName: string;
+  botElo: number;
+  userColor: 'w' | 'b';
+  result: 'win' | 'loss' | 'draw';
+  reason: string;
+  moves: string[]; // SAN
+  ratingBefore: number;
+  ratingAfter: number;
+  analysis?: GameAnalysis;
+};
+
+export type Profile = {
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  lessonsDone: string[];
+  puzzlesSolved: string[];
+  weakTags: Record<string, number>; // накопленные слабые места по всем партиям
+};
+
+const K_PROFILE = 'cc.profile.v1';
+const K_GAMES = 'cc.games.v1';
+
+export const DEFAULT_PROFILE: Profile = {
+  rating: 400,
+  games: 0,
+  wins: 0,
+  losses: 0,
+  draws: 0,
+  lessonsDone: [],
+  puzzlesSolved: [],
+  weakTags: {},
+};
+
+export async function loadProfile(): Promise<Profile> {
+  try {
+    const s = await AsyncStorage.getItem(K_PROFILE);
+    return s ? { ...DEFAULT_PROFILE, ...JSON.parse(s) } : { ...DEFAULT_PROFILE };
+  } catch {
+    return { ...DEFAULT_PROFILE };
+  }
+}
+
+export async function saveProfile(p: Profile) {
+  await AsyncStorage.setItem(K_PROFILE, JSON.stringify(p));
+}
+
+export async function updateProfile(fn: (p: Profile) => Profile): Promise<Profile> {
+  const p = fn(await loadProfile());
+  await saveProfile(p);
+  return p;
+}
+
+export async function loadGames(): Promise<GameRecord[]> {
+  try {
+    const s = await AsyncStorage.getItem(K_GAMES);
+    return s ? JSON.parse(s) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getGame(id: string): Promise<GameRecord | undefined> {
+  return (await loadGames()).find((g) => g.id === id);
+}
+
+export async function saveGame(g: GameRecord) {
+  const all = await loadGames();
+  const i = all.findIndex((x) => x.id === g.id);
+  if (i >= 0) all[i] = g;
+  else all.unshift(g);
+  await AsyncStorage.setItem(K_GAMES, JSON.stringify(all.slice(0, 200)));
+}
+
+export function newRating(rating: number, opp: number, score: number, games: number) {
+  const k = games < 20 ? 40 : 24;
+  const exp = 1 / (1 + Math.pow(10, (opp - rating) / 400));
+  return Math.max(100, Math.round(rating + k * (score - exp)));
+}

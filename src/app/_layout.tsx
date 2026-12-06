@@ -1,0 +1,32 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { EngineHost } from '../engine/EngineHost';
+import { C } from '../theme';
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: C.bgDark },
+            headerTintColor: C.text,
+            headerTitleStyle: { fontWeight: '700' },
+            contentStyle: { backgroundColor: C.bg },
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="game" options={{ title: 'Партия', headerBackVisible: false, gestureEnabled: false }} />
+          <Stack.Screen name="analysis/[id]" options={{ title: 'Анализ партии' }} />
+          <Stack.Screen name="lesson/[id]" options={{ title: 'Урок' }} />
+          <Stack.Screen name="puzzles" options={{ title: 'Задачи' }} />
+        </Stack>
+        <EngineHost />
+      </View>
+    </SafeAreaProvider>
+  );
+}
