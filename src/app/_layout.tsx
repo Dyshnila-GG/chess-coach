@@ -15,6 +15,7 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: C.bgDark },
             headerTintColor: C.text,
             headerTitleStyle: { fontWeight: '700' },
+            headerShadowVisible: false,
             contentStyle: { backgroundColor: C.bg },
             animation: 'slide_from_right',
           }}

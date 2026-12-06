@@ -9,6 +9,7 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: C.bgDark },
         headerTintColor: C.text,
         headerTitleStyle: { fontWeight: '700' },
+        headerShadowVisible: false,
         tabBarStyle: { backgroundColor: C.bgDark, borderTopColor: C.border },
         tabBarActiveTintColor: C.green,
         tabBarInactiveTintColor: C.muted,
