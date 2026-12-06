@@ -24,6 +24,8 @@ export type Profile = {
   lessonsDone: string[];
   puzzlesSolved: string[];
   weakTags: Record<string, number>; // накопленные слабые места по всем партиям
+  botSpeed: 'fast' | 'normal' | 'slow';
+  sound: boolean;
 };
 
 const K_PROFILE = 'cc.profile.v1';
@@ -38,6 +40,8 @@ export const DEFAULT_PROFILE: Profile = {
   lessonsDone: [],
   puzzlesSolved: [],
   weakTags: {},
+  botSpeed: 'normal',
+  sound: true,
 };
 
 export async function loadProfile(): Promise<Profile> {
@@ -80,8 +84,21 @@ export async function saveGame(g: GameRecord) {
   await AsyncStorage.setItem(K_GAMES, JSON.stringify(all.slice(0, 200)));
 }
 
-export function newRating(rating: number, opp: number, score: number, games: number) {
+// Изменение рейтинга после партии с ботом.
+// Победа над ботом, который слабее на 150+ очков, рейтинг не поднимает.
+// Поражение или ничья с таким ботом снимают больше обычного.
+export function ratingDelta(rating: number, opp: number, score: number, games: number): number {
   const k = games < 20 ? 40 : 24;
   const exp = 1 / (1 + Math.pow(10, (opp - rating) / 400));
-  return Math.max(100, Math.round(rating + k * (score - exp)));
+  let d = k * (score - exp);
+  const muchWeaker = opp <= rating - 150;
+  if (muchWeaker && score === 1) d = 0;
+  if (muchWeaker && score < 1) d *= 1.25;
+  if (score === 1 && !muchWeaker) d = Math.max(1, d);
+  if (score === 0) d = Math.min(-1, d);
+  return Math.round(d);
+}
+
+export function newRating(rating: number, opp: number, score: number, games: number) {
+  return Math.max(100, rating + ratingDelta(rating, opp, score, games));
 }

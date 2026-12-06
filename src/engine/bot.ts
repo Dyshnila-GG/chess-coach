@@ -73,3 +73,25 @@ export async function botMove(fen: string, elo: number): Promise<string | null> 
   }
   return lines[0].pv[0];
 }
+
+// Реплики бота, как в chess.com.
+const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+export const SAY = {
+  start: (b: Bot) =>
+    pick([`Привет, я ${b.name}! Сыграем?`, `Я ${b.name}. Удачи!`, `Привет! Посмотрим, кто кого.`]),
+  botTakes: () => pick(['Спасибо за подарок!', 'Ням! Это моё.', 'Ой, а это кто тут без защиты?', 'Беру, раз дают.']),
+  userTakes: () => pick(['Ай! Не заметил…', 'Хороший ход!', 'Ну ничего, отыграюсь.', 'Ох, больно.']),
+  botCheck: () => pick(['Шах!', 'Осторожно — шах!', 'Король в опасности!']),
+  userCheck: () => pick(['Ой, шах…', 'Убегаю!', 'Неприятно.']),
+  botWins: () => pick(['Хорошая игра! Попробуешь ещё?', 'Мат! Разбери партию — станешь сильнее.']),
+  userWins: () => pick(['Ты победил! Отличная партия.', 'Сдаюсь перед мастером!', 'Браво! Ты меня обыграл.']),
+  draw: () => pick(['Ничья — тоже результат.', 'Боевая ничья!']),
+  thinking: () => pick(['Хм…', 'Дай подумать…', 'Интересно…']),
+};
+
+// Задержка хода бота (мс): чтобы было время подумать. Слабые боты думают чуть дольше.
+export function botDelay(speed: 'fast' | 'normal' | 'slow', elo: number) {
+  const base = speed === 'fast' ? [500, 900] : speed === 'slow' ? [3000, 4500] : [1500, 2600];
+  const extra = elo < 800 ? 600 : elo < 1200 ? 300 : 0;
+  return base[0] + Math.random() * (base[1] - base[0]) + (speed === 'fast' ? 0 : extra);
+}

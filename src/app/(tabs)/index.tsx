@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { BOTS, botForElo } from '../../engine/bot';
-import { DEFAULT_PROFILE, loadProfile, Profile } from '../../store/storage';
+import { DEFAULT_PROFILE, loadProfile, Profile, ratingDelta } from '../../store/storage';
 import { C } from '../../theme';
 import { BotAvatar } from '../../ui/BotAvatar';
 
@@ -43,6 +43,27 @@ export default function PlayScreen() {
             <Text style={styles.botElo}>{elo} Elo</Text>
             {bot.about ? <Text style={styles.about}>{bot.about}</Text> : null}
           </View>
+        </View>
+
+        <View style={styles.deltaRow}>
+          {(
+            [
+              ['Победа', 1],
+              ['Ничья', 0.5],
+              ['Поражение', 0],
+            ] as const
+          ).map(([t, sc]) => {
+            const d = ratingDelta(profile.rating, elo, sc, profile.games);
+            return (
+              <View key={t} style={styles.deltaBox}>
+                <Text style={styles.deltaLabel}>{t}</Text>
+                <Text style={[styles.deltaVal, { color: d > 0 ? C.green : d < 0 ? C.red : C.muted }]}>
+                  {d > 0 ? '+' : ''}
+                  {d}
+                </Text>
+              </View>
+            );
+          })}
         </View>
 
         <Text style={styles.label}>Точный уровень: {elo}</Text>
@@ -88,7 +109,7 @@ export default function PlayScreen() {
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.switchTitle}>Помощь</Text>
-            <Text style={styles.switchSub}>Подсказки и возврат хода во время партии</Text>
+            <Text style={styles.switchSub}>Подсказки и отмена хода. Если воспользуешься — партия без рейтинга.</Text>
           </View>
           <Switch value={assist} onValueChange={setAssist} trackColor={{ true: C.greenDark, false: C.border }} thumbColor={assist ? C.green : '#ccc'} />
         </View>
@@ -112,6 +133,10 @@ const styles = StyleSheet.create({
   botName: { color: C.text, fontSize: 20, fontWeight: '800' },
   botElo: { color: C.green, fontSize: 15, fontWeight: '700', marginTop: 2 },
   about: { color: C.text2, fontSize: 13, marginTop: 4 },
+  deltaRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  deltaBox: { flex: 1, backgroundColor: C.card, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
+  deltaLabel: { color: C.muted, fontSize: 12 },
+  deltaVal: { fontSize: 17, fontWeight: '800' },
   label: { color: C.text2, fontSize: 14, fontWeight: '700', marginBottom: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   botCard: { width: '23%', backgroundColor: C.card, borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 2, borderColor: 'transparent' },

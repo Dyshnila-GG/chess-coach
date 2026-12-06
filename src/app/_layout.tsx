@@ -1,12 +1,14 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { EngineHost } from '../engine/EngineHost';
 import { C } from '../theme';
 
 export default function RootLayout() {
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style="light" />
@@ -29,5 +31,6 @@ export default function RootLayout() {
         <EngineHost />
       </View>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

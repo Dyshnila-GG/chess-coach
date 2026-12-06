@@ -62,7 +62,8 @@ async function uniqueBest(fen: string, depth = 14) {
       if (seen.has(key)) continue;
       const isMate = u.mate !== undefined && u.mate !== null && u.mate > 0 && u.mate <= 3;
       const unique = isMate ? !(u.secondMate && u.secondMate > 0) : u.score >= 200 && u.score <= 2500 && u.score - u.second >= 200;
-      if (!unique || swingForStm < 150) continue;
+      const matesOnly = process.argv[5] === 'mates';
+      if (!unique || (!isMate && (matesOnly || swingForStm < 150))) continue;
 
       // Решение: ход, ответ соперника, ход… Для мата — вся матовая линия; иначе 1–2 хода.
       const sol: string[] = [];

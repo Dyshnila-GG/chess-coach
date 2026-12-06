@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { analyse } from '../engine/engine';
 import { C } from '../theme';
 import { Arrow, Board, BoardMove } from './Board';
+import { playSound } from './sounds';
 
 function kingInCheck(g: Chess) {
   if (!g.inCheck()) return null;
@@ -94,7 +95,8 @@ export function TaskBoard({
       onFail?.();
       return;
     }
-    apply(g.current, uci);
+    const made = apply(g.current, uci);
+    playSound(g.current.inCheck() ? 'check' : made.captured ? 'capture' : 'move');
     setPos(g.current.fen());
     setLast({ from: mv.from, to: mv.to });
     setHint(null);
@@ -109,6 +111,7 @@ export function TaskBoard({
     setTimeout(() => {
       try {
         const r = apply(g.current, reply);
+        playSound(g.current.inCheck() ? 'check' : r.captured ? 'capture' : 'move');
         setLast({ from: r.from, to: r.to });
         setPos(g.current.fen());
       } catch {}
@@ -180,6 +183,7 @@ export function PlayBoard({ fen, maxMoves, size, onSolved }: { fen: string; maxM
     } catch {
       return;
     }
+    playSound(g.current.inCheck() ? 'check' : mv.captured ? 'capture' : 'move');
     const n = moves + 1;
     setMoves(n);
     setPos(g.current.fen());
@@ -212,6 +216,7 @@ export function PlayBoard({ fen, maxMoves, size, onSolved }: { fen: string; maxM
       await new Promise((res) => setTimeout(res, 350));
       if (r.bestmove) {
         const rm = apply(g.current, r.bestmove);
+        playSound(g.current.inCheck() ? 'check' : rm.captured ? 'capture' : 'move');
         setLast({ from: rm.from, to: rm.to });
         setPos(g.current.fen());
       }
