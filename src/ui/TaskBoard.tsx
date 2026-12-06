@@ -154,7 +154,7 @@ export function TaskBoard({
 }
 
 // Доиграть позицию против движка до мата.
-export function PlayBoard({ fen, maxMoves, size, onSolved }: { fen: string; maxMoves: number; size: number; onSolved: () => void }) {
+export function PlayBoard({ fen, maxMoves, size, onSolved, goal = 'mate' }: { fen: string; maxMoves: number; size: number; onSolved: () => void; goal?: 'mate' | 'promote' }) {
   const g = useRef(new Chess(fen));
   const userColor = useMemo(() => new Chess(fen).turn(), [fen]);
   const [pos, setPos] = useState(fen);
@@ -188,6 +188,13 @@ export function PlayBoard({ fen, maxMoves, size, onSolved }: { fen: string; maxM
     setMoves(n);
     setPos(g.current.fen());
     setLast({ from: mv.from, to: mv.to });
+    if (goal === 'promote' && mv.promotion) {
+      setState('won');
+      setMsg('Пешка стала ферзём!');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      onSolved();
+      return;
+    }
     if (g.current.isCheckmate()) {
       setState('won');
       setMsg(`Мат за ${n} ход${n % 10 === 1 && n !== 11 ? '' : n % 10 >= 2 && n % 10 <= 4 && (n < 10 || n > 20) ? 'а' : 'ов'}!`);
@@ -222,7 +229,7 @@ export function PlayBoard({ fen, maxMoves, size, onSolved }: { fen: string; maxM
       }
       if (g.current.isDraw()) {
         setState('fail');
-        setMsg('Соперник забрал фигуру — ничья. Попробуй ещё раз.');
+        setMsg(goal === 'promote' ? 'Король соперника забрал пешку — ничья. Попробуй ещё раз.' : 'Соперник забрал фигуру — ничья. Попробуй ещё раз.');
       }
     } finally {
       setThinking(false);

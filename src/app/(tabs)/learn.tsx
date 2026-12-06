@@ -5,7 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LESSONS, SECTIONS } from '../../data/lessons';
 import { PUZZLES, THEMES } from '../../data/puzzles';
 import { WEAKNESS_INFO } from '../../logic/analysis';
-import { DEFAULT_PROFILE, loadProfile, Profile } from '../../store/storage';
+import { dailyOf, DEFAULT_PROFILE, loadProfile, Profile } from '../../store/storage';
+import { DAILY_TARGET, stageFor } from '../../data/plan';
 import { C } from '../../theme';
 
 export default function LearnScreen() {
@@ -37,6 +38,50 @@ export default function LearnScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 40 }}>
+      <View style={styles.card}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <Text style={styles.h2NoMargin}>Сегодня</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="flame" size={18} color={p.streak > 0 ? '#FF9A3C' : C.muted} />
+            <Text style={{ color: p.streak > 0 ? '#FF9A3C' : C.muted, fontWeight: '800' }}>
+              {p.streak} {p.streak % 10 === 1 && p.streak % 100 !== 11 ? 'день' : [2, 3, 4].includes(p.streak % 10) && ![12, 13, 14].includes(p.streak % 100) ? 'дня' : 'дней'}
+            </Text>
+          </View>
+        </View>
+        {(
+          [
+            ['puzzles', 'Задачи', 'extension-puzzle', '/puzzles'],
+            ['lessons', 'Урок', 'school', '/plan'],
+            ['games', 'Партия', 'game-controller', '/'],
+          ] as const
+        ).map(([k, t, icon, href]) => {
+          const d = dailyOf(p)[k];
+          const target = DAILY_TARGET[k];
+          const ok = d >= target;
+          return (
+            <Pressable key={k} style={styles.dailyRow} onPress={() => router.push(href as any)}>
+              <Ionicons name={ok ? 'checkmark-circle' : (icon as any)} size={22} color={ok ? C.green : C.text2} />
+              <Text style={styles.dailyText}>{t}</Text>
+              <View style={styles.dailyBar}>
+                <View style={[styles.dailyFill, { width: `${Math.min(100, (d / target) * 100)}%` }]} />
+              </View>
+              <Text style={styles.dailyNum}>
+                {Math.min(d, target)}/{target}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Pressable style={[styles.card, styles.puzzleCard, { backgroundColor: C.greenDark }]} onPress={() => router.push('/plan')}>
+        <Ionicons name="map" size={34} color="#fff" />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={[styles.h2NoMargin, { color: '#fff' }]}>План развития</Text>
+          <Text style={{ color: '#E3F0D5', fontSize: 13 }}>Этап: {stageFor(p.rating).title} · что учить дальше</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#fff" />
+      </Pressable>
+
       {recommended.length > 0 && (
         <View style={styles.card}>
           <Text style={styles.h2}>Рекомендовано тебе</Text>
@@ -115,6 +160,11 @@ const styles = StyleSheet.create({
   h2NoMargin: { color: C.text, fontSize: 17, fontWeight: '800' },
   muted: { color: C.muted, fontSize: 13 },
   recRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.border },
+  dailyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
+  dailyText: { color: C.text, fontSize: 15, width: 140 },
+  dailyBar: { flex: 1, height: 8, backgroundColor: C.bgDark, borderRadius: 4, overflow: 'hidden' },
+  dailyFill: { height: '100%', backgroundColor: C.green },
+  dailyNum: { color: C.muted, fontSize: 13, width: 36, textAlign: 'right' },
   chip: { backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
   chipText: { color: C.text2, fontWeight: '700', fontSize: 13 },
   courseHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },

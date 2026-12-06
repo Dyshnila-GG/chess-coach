@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Puzzle, PUZZLES, THEMES } from '../data/puzzles';
-import { loadProfile, updateProfile } from '../store/storage';
+import { bumpDaily, loadProfile, updateProfile } from '../store/storage';
 import { C } from '../theme';
 import { TaskBoard } from '../ui/TaskBoard';
 
@@ -36,6 +36,7 @@ export default function PuzzlesScreen() {
     setSolved(true);
     setStreak((s) => (firstTry ? s + 1 : 0));
     if (!cur) return;
+    await bumpDaily('puzzles');
     const p = await updateProfile((x) => ({ ...x, puzzlesSolved: x.puzzlesSolved.includes(cur.id) ? x.puzzlesSolved : [...x.puzzlesSolved, cur.id] }));
     setSolvedIds(p.puzzlesSolved);
   }

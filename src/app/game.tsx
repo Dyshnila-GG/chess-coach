@@ -7,9 +7,11 @@ import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, ScrollView, St
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { botDelay, botForElo, botMove, SAY } from '../engine/bot';
-import { analyse, newGame } from '../engine/engine';
-import { DEFAULT_PROFILE, loadProfile, ratingDelta, Profile, saveGame, updateProfile } from '../store/storage';
-import { C } from '../theme';
+import { analyse, EngineResult, newGame } from '../engine/engine';
+import { LABEL_ICON } from '../logic/analysis';
+import { CoachVerdict, explainMove, findThreat } from '../logic/coach';
+import { bumpDaily, DEFAULT_PROFILE, loadProfile, ratingDelta, Profile, saveGame, updateProfile } from '../store/storage';
+import { C, LABEL_COLORS } from '../theme';
 import { Arrow, Board, BoardMove, PieceImg } from '../ui/Board';
 import { BotAvatar } from '../ui/BotAvatar';
 import { playMoveSound, playSound } from '../ui/sounds';
@@ -34,7 +36,8 @@ function kingSquare(g: Chess): string | null {
 }
 
 export default function GameScreen() {
-  const params = useLocalSearchParams<{ elo: string; color: 'w' | 'b'; assist: string }>();
+  const params = useLocalSearchParams<{ elo: string; color: 'w' | 'b'; assist: string; mode?: string }>();
+  const coach = params.mode === 'coach';
   const elo = parseInt(params.elo || '400', 10);
   const userColor = (params.color as 'w' | 'b') || 'w';
   const assist = params.assist !== '0';
@@ -43,7 +46,12 @@ export default function GameScreen() {
 
   const g = useRef(new Chess());
   const token = useRef(0);
-  const assisted = useRef(false);
+  const assisted = useRef(coach);
+  const pre = useRef<Map<string, Promise<EngineResult>>>(new Map());
+  const [coachMsg, setCoachMsg] = useState<CoachVerdict | null>(null);
+  const [coachInfo, setCoachInfo] = useState<string>(coach ? 'Я буду разбирать каждый твой ход. Ходи!' : '');
+  const [coachBusy, setCoachBusy] = useState(false);
+  const [pending, setPending] = useState(false);
   const [fen, setFen] = useState(g.current.fen());
   const [history, setHistory] = useState<Move[]>([]);
   const [thinking, setThinking] = useState(false);
@@ -70,6 +78,7 @@ export default function GameScreen() {
       profileRef.current = p;
       newGame();
       if (userColor === 'b') botTurn();
+      else coachTurnStart();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -120,6 +129,7 @@ export default function GameScreen() {
       draws: x.draws + (result === 'draw' ? 1 : 0),
     }));
     playSound('end', profileRef.current.sound);
+    bumpDaily('games').catch(() => {});
     say(result === 'win' ? SAY.userWins() : result === 'loss' ? SAY.botWins() : SAY.draw());
     const title = result === 'win' ? 'Победа!' : result === 'loss' ? 'Поражение' : 'Ничья';
     setOver({ result, reason, title, sub: REASON_RU[reason] || reason, id, ratingDelta: r2 - p.rating, rating: r2, rated });
@@ -142,6 +152,22 @@ export default function GameScreen() {
     Haptics.selectionAsync().catch(() => {});
     if (g.current.inCheck()) say(byBot ? SAY.botCheck() : SAY.userCheck());
     else if (m.captured && VAL[m.captured] >= 3) say(byBot ? SAY.botTakes() : SAY.userTakes());
+  }
+
+  function preAnalyse(fen: string) {
+    if (!pre.current.has(fen)) pre.current.set(fen, analyse({ fen, depth: 12, multipv: 3 }));
+    return pre.current.get(fen)!;
+  }
+
+  // Начало хода пользователя в режиме тренера: заранее считаем позицию и ищем угрозы.
+  async function coachTurnStart() {
+    if (!coach || g.current.isGameOver() || g.current.turn() !== userColor) return;
+    const fen = g.current.fen();
+    preAnalyse(fen);
+    try {
+      const t = await findThreat(fen);
+      if (g.current.fen() === fen && t) setCoachInfo(t);
+    } catch {}
   }
 
   async function botTurn() {
@@ -170,11 +196,13 @@ export default function GameScreen() {
     setThinking(false);
     sync();
     afterMove(m, true);
-    checkEnd();
+    if (!checkEnd()) coachTurnStart();
   }
 
-  function onUserMove(bm: BoardMove) {
-    if (over || thinking) return;
+  async function onUserMove(bm: BoardMove) {
+    if (over || thinking || coachBusy || pending) return;
+    const fenBefore = g.current.fen();
+    const before = coach ? preAnalyse(fenBefore) : null;
     let m: Move;
     try {
       m = g.current.move({ from: bm.from, to: bm.to, promotion: bm.promotion });
@@ -183,11 +211,48 @@ export default function GameScreen() {
     }
     sync();
     afterMove(m, false);
-    if (!checkEnd()) botTurn();
+    if (checkEnd()) return;
+    if (!coach || !before) {
+      botTurn();
+      return;
+    }
+    setCoachBusy(true);
+    setCoachInfo('');
+    const fenAfter = g.current.fen();
+    try {
+      const [b, a] = await Promise.all([before, analyse({ fen: fenAfter, depth: 12, multipv: 1 })]);
+      if (g.current.fen() !== fenAfter) return;
+      const v = explainMove(fenBefore, m.from + m.to + (m.promotion || ''), b, a, fenAfter);
+      setCoachMsg(v);
+      if (v.serious) {
+        setPending(true);
+        if (v.bestUci) setHint({ from: v.bestUci.slice(0, 2), to: v.bestUci.slice(2, 4), color: 'rgba(129,182,76,0.9)' });
+      } else {
+        botTurn();
+      }
+    } finally {
+      setCoachBusy(false);
+    }
+  }
+
+  function coachRetry() {
+    setPending(false);
+    g.current.undo();
+    sync();
+    setCoachMsg(null);
+    setCoachInfo('Попробуй найти ход получше. Проверь: что соперник сможет взять после твоего хода?');
+  }
+
+  function coachContinue() {
+    setPending(false);
+    setHint(null);
+    botTurn();
   }
 
   function undo() {
     if (over || history.length === 0) return;
+    setPending(false);
+    setCoachMsg(null);
     assisted.current = true;
     token.current++;
     setThinking(false);
@@ -195,6 +260,7 @@ export default function GameScreen() {
     if (g.current.turn() !== userColor && g.current.history().length) g.current.undo();
     sync();
     if (g.current.turn() !== userColor) botTurn();
+    else coachTurnStart();
   }
 
   async function showHint() {
@@ -228,9 +294,9 @@ export default function GameScreen() {
   }
 
   const legal = useMemo(
-    () => (over || thinking || g.current.turn() !== userColor ? [] : g.current.moves({ verbose: true })),
+    () => (over || thinking || coachBusy || pending || g.current.turn() !== userColor ? [] : g.current.moves({ verbose: true })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fen, over, thinking],
+    [fen, over, thinking, coachBusy, pending],
   );
 
   const captured = useMemo(() => {
@@ -291,15 +357,54 @@ export default function GameScreen() {
       </ScrollView>
 
       <View style={{ flex: 1, justifyContent: 'center' }}>
-        <View style={styles.botRow}>
-          <BotAvatar piece={bot.piece} color={bot.color} size={64} />
-          <Animated.View key={speechKey} entering={FadeInDown.duration(220)} style={styles.bubbleWrap}>
-            <View style={styles.bubbleTail} />
-            <View style={styles.bubble}>
-              <Text style={styles.bubbleText}>{speech}</Text>
+        {coach ? (
+          <View style={styles.botRow}>
+            <View style={styles.coachAvatar}>
+              <Ionicons name="school" size={36} color="#fff" />
             </View>
-          </Animated.View>
-        </View>
+            <Animated.View key={(coachMsg?.text || '') + coachInfo} entering={FadeInDown.duration(220)} style={styles.bubbleWrap}>
+              <View style={styles.bubbleTail} />
+              <View style={styles.bubble}>
+                {coachBusy ? (
+                  <Text style={styles.bubbleText}>Смотрю твой ход…</Text>
+                ) : (
+                  <>
+                    {coachMsg && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                        <View style={[styles.labelDot, { backgroundColor: LABEL_COLORS[coachMsg.label] }]}>
+                          <Text style={styles.labelDotText}>{LABEL_ICON[coachMsg.label]}</Text>
+                        </View>
+                        <Text style={[styles.coachTitle, { color: LABEL_COLORS[coachMsg.label] }]}>{coachMsg.title}</Text>
+                      </View>
+                    )}
+                    {coachMsg?.text ? <Text style={styles.bubbleSmall}>{coachMsg.text}</Text> : null}
+                    {coachInfo ? <Text style={[styles.bubbleSmall, coachMsg ? { marginTop: 4, color: '#8a5a00' } : null]}>{coachInfo}</Text> : null}
+                    {pending && (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                        <Pressable style={styles.coachBtn} onPress={coachRetry}>
+                          <Text style={styles.coachBtnText}>Вернуть ход</Text>
+                        </Pressable>
+                        <Pressable style={[styles.coachBtn, { backgroundColor: '#E8E6E3' }]} onPress={coachContinue}>
+                          <Text style={[styles.coachBtnText, { color: '#333' }]}>Продолжить</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+            </Animated.View>
+          </View>
+        ) : (
+          <View style={styles.botRow}>
+            <BotAvatar piece={bot.piece} color={bot.color} size={64} />
+            <Animated.View key={speechKey} entering={FadeInDown.duration(220)} style={styles.bubbleWrap}>
+              <View style={styles.bubbleTail} />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{speech}</Text>
+              </View>
+            </Animated.View>
+          </View>
+        )}
         <View style={styles.nameRow}>
           <Text style={styles.pName}>
             {bot.name} <Text style={styles.pElo}>({elo})</Text>
@@ -313,7 +418,7 @@ export default function GameScreen() {
           fen={fen}
           size={width}
           orientation={orientation}
-          interactive={!over && !thinking}
+          interactive={!over && !thinking && !coachBusy && !pending}
           legalMoves={legal}
           onMove={onUserMove}
           lastMove={last ? { from: last.from, to: last.to } : null}
@@ -405,7 +510,7 @@ export default function GameScreen() {
                   </Text>
                 </Text>
               ) : (
-                <Text style={[styles.endRating, { color: C.muted, fontSize: 14 }]}>Без рейтинга: были подсказки или отмена хода</Text>
+                <Text style={[styles.endRating, { color: C.muted, fontSize: 14 }]}>{coach ? 'Игра с тренером не влияет на рейтинг' : 'Без рейтинга: были подсказки или отмена хода'}</Text>
               )}
               {over.rated && over.ratingDelta === 0 && over.result === 'win' && (
                 <Text style={styles.endHint}>Бот слабее тебя на 150+ очков — за победу рейтинг не растёт.</Text>
@@ -417,7 +522,7 @@ export default function GameScreen() {
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, width: '100%' }}>
                 <Pressable
                   style={[styles.smallBtn, { flex: 1 }]}
-                  onPress={() => router.replace({ pathname: '/game', params: { elo: String(elo), color: userColor, assist: assist ? '1' : '0' } })}
+                  onPress={() => router.replace({ pathname: '/game', params: { elo: String(elo), color: userColor, assist: assist ? '1' : '0', mode: coach ? 'coach' : 'bot' } })}
                 >
                   <Text style={styles.smallBtnText}>Реванш</Text>
                 </Pressable>
@@ -455,6 +560,13 @@ const styles = StyleSheet.create({
   bubbleTail: { width: 0, height: 0, borderTopWidth: 8, borderBottomWidth: 8, borderRightWidth: 12, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderRightColor: '#fff' },
   bubble: { flex: 1, backgroundColor: '#fff', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   bubbleText: { color: '#262421', fontSize: 16, fontWeight: '600' },
+  bubbleSmall: { color: '#262421', fontSize: 14, lineHeight: 19 },
+  coachAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
+  coachTitle: { fontSize: 15, fontWeight: '900' },
+  labelDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  labelDotText: { color: '#fff', fontSize: 10, fontWeight: '900' },
+  coachBtn: { backgroundColor: C.green, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  coachBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   nameRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, minHeight: 34 },
   pName: { color: C.text, fontWeight: '700', fontSize: 15 },
   pElo: { color: C.muted, fontWeight: '400' },

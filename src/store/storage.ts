@@ -26,6 +26,9 @@ export type Profile = {
   weakTags: Record<string, number>; // накопленные слабые места по всем партиям
   botSpeed: 'fast' | 'normal' | 'slow';
   sound: boolean;
+  daily: { date: string; puzzles: number; games: number; lessons: number };
+  streak: number;
+  lastActive: string;
 };
 
 const K_PROFILE = 'cc.profile.v1';
@@ -42,6 +45,9 @@ export const DEFAULT_PROFILE: Profile = {
   weakTags: {},
   botSpeed: 'normal',
   sound: true,
+  daily: { date: '', puzzles: 0, games: 0, lessons: 0 },
+  streak: 0,
+  lastActive: '',
 };
 
 export async function loadProfile(): Promise<Profile> {
@@ -101,4 +107,30 @@ export function ratingDelta(rating: number, opp: number, score: number, games: n
 
 export function newRating(rating: number, opp: number, score: number, games: number) {
   return Math.max(100, rating + ratingDelta(rating, opp, score, games));
+}
+
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function yesterday() {
+  const d = new Date(Date.now() - 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Дневные цели и серия дней подряд.
+export async function bumpDaily(kind: 'puzzles' | 'games' | 'lessons') {
+  return updateProfile((p) => {
+    const t = today();
+    const daily = p.daily?.date === t ? { ...p.daily } : { date: t, puzzles: 0, games: 0, lessons: 0 };
+    daily[kind] += 1;
+    let streak = p.streak || 0;
+    if (p.lastActive !== t) streak = p.lastActive === yesterday() ? streak + 1 : 1;
+    return { ...p, daily, streak, lastActive: t };
+  });
+}
+
+export function dailyOf(p: Profile) {
+  return p.daily?.date === today() ? p.daily : { date: today(), puzzles: 0, games: 0, lessons: 0 };
 }

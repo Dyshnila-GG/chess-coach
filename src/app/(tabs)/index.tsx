@@ -12,6 +12,7 @@ export default function PlayScreen() {
   const [elo, setElo] = useState(400);
   const [color, setColor] = useState<'w' | 'r' | 'b'>('w');
   const [assist, setAssist] = useState(true);
+  const [mode, setMode] = useState<'bot' | 'coach'>('bot');
 
   useFocusEffect(
     useCallback(() => {
@@ -23,14 +24,31 @@ export default function PlayScreen() {
 
   function start() {
     const c = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-    router.push({ pathname: '/game', params: { elo: String(elo), color: c, assist: assist ? '1' : '0' } });
+    router.push({ pathname: '/game', params: { elo: String(elo), color: c, assist: assist ? '1' : '0', mode } });
   }
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+        <View style={[styles.segment, { marginBottom: 14 }]}>
+          {(
+            [
+              ['bot', 'Игра с ботом'],
+              ['coach', 'Игра с тренером'],
+            ] as const
+          ).map(([k, t]) => (
+            <Pressable key={k} onPress={() => setMode(k)} style={[styles.segBtn, mode === k && styles.segSel]}>
+              <Text style={[styles.segText, mode === k && { color: '#fff' }]}>{t}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {mode === 'coach' && (
+          <View style={styles.coachNote}>
+            <Text style={styles.coachNoteText}>Тренер разбирает каждый твой ход: хвалит хорошие, объясняет ошибки и даёт вернуть ход. Предупреждает об угрозах соперника. Такие партии не влияют на рейтинг.</Text>
+          </View>
+        )}
         <View style={styles.ratingRow}>
-          <Text style={styles.h1}>Игра с ботом</Text>
+          <Text style={styles.h1}>{mode === 'coach' ? 'Соперник' : 'Игра с ботом'}</Text>
           <View style={styles.ratingPill}>
             <Text style={styles.ratingText}>Твой рейтинг: {profile.rating}</Text>
           </View>
@@ -45,7 +63,7 @@ export default function PlayScreen() {
           </View>
         </View>
 
-        <View style={styles.deltaRow}>
+        {mode === 'bot' && <View style={styles.deltaRow}>
           {(
             [
               ['Победа', 1],
@@ -64,7 +82,7 @@ export default function PlayScreen() {
               </View>
             );
           })}
-        </View>
+        </View>}
 
         <Text style={styles.label}>Точный уровень: {elo}</Text>
         <Slider
@@ -106,13 +124,13 @@ export default function PlayScreen() {
           ))}
         </View>
 
-        <View style={styles.switchRow}>
+        {mode === 'bot' && <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.switchTitle}>Помощь</Text>
             <Text style={styles.switchSub}>Подсказки и отмена хода. Если воспользуешься — партия без рейтинга.</Text>
           </View>
           <Switch value={assist} onValueChange={setAssist} trackColor={{ true: C.greenDark, false: C.border }} thumbColor={assist ? C.green : '#ccc'} />
-        </View>
+        </View>}
       </ScrollView>
 
       <View style={styles.bottom}>
@@ -133,6 +151,8 @@ const styles = StyleSheet.create({
   botName: { color: C.text, fontSize: 20, fontWeight: '800' },
   botElo: { color: C.green, fontSize: 15, fontWeight: '700', marginTop: 2 },
   about: { color: C.text2, fontSize: 13, marginTop: 4 },
+  coachNote: { backgroundColor: '#3D4A33', borderRadius: 12, padding: 12, marginBottom: 14 },
+  coachNoteText: { color: '#D8E8C8', fontSize: 13, lineHeight: 18 },
   deltaRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   deltaBox: { flex: 1, backgroundColor: C.card, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
   deltaLabel: { color: C.muted, fontSize: 12 },

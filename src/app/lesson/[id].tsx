@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LESSON_PUZZLE_THEME, LESSONS, LessonStep } from '../../data/lessons';
 import { PUZZLES } from '../../data/puzzles';
-import { updateProfile } from '../../store/storage';
+import { bumpDaily, updateProfile } from '../../store/storage';
 import { C } from '../../theme';
 import { Board } from '../../ui/Board';
 import { PlayBoard, TaskBoard } from '../../ui/TaskBoard';
@@ -60,6 +60,7 @@ export default function LessonScreen() {
       return;
     }
     await updateProfile((p) => ({ ...p, lessonsDone: p.lessonsDone.includes(lesson!.id) ? p.lessonsDone : [...p.lessonsDone, lesson!.id] }));
+    await bumpDaily('lessons');
     setFinished(true);
   }
 
@@ -111,7 +112,7 @@ export default function LessonScreen() {
           />
         )}
         {step.type === 'play' && (
-          <PlayBoard key={i} fen={step.fen} maxMoves={step.maxMoves} size={width} onSolved={() => setSolved((s) => ({ ...s, [i]: true }))} />
+          <PlayBoard key={i} fen={step.fen} goal={step.goal} maxMoves={step.maxMoves} size={width} onSolved={() => setSolved((s) => ({ ...s, [i]: true }))} />
         )}
       </ScrollView>
       <View style={styles.bottom}>

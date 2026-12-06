@@ -27,6 +27,7 @@ export default function RootLayout() {
           <Stack.Screen name="analysis/[id]" options={{ title: 'Анализ партии' }} />
           <Stack.Screen name="lesson/[id]" options={{ title: 'Урок' }} />
           <Stack.Screen name="puzzles" options={{ title: 'Задачи' }} />
+          <Stack.Screen name="plan" options={{ title: 'План развития' }} />
         </Stack>
         <EngineHost />
       </View>
